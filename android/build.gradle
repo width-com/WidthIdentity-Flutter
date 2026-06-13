@@ -1,0 +1,57 @@
+group 'com.width.identity.flutter.plugin'
+version '1.0.0'
+
+// No buildscript block: AGP and the Kotlin Gradle plugin come from the host
+// app's plugin classpath (Flutter's settings plugins DSL provides both).
+
+// Repositories the Width SDK and its vendor OCR dependencies resolve from, so
+// host apps need no extra repository configuration. Apps that enforce
+// FAIL_ON_PROJECT_REPOS in settings.gradle must add these there instead
+// (see README).
+rootProject.allprojects {
+    repositories {
+        // Content filters pin each group to its own repo so generic artifacts
+        // never probe these hosts (and vice versa) — large resolution speedup.
+        maven {
+            url 'https://maven.width.com/repository/sdk-releases/'
+            content { includeGroupByRegex 'com\\.width.*' }
+        }
+        maven {
+            url 'https://cdn.veriff.me/android/'
+            content { includeGroup 'com.veriff' }
+        }
+        maven {
+            url 'https://maven-master.regulaforensics.com/RegulaDocumentReader/'
+            content { includeGroupByRegex 'com\\.regula.*' }
+        }
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace 'com.width.identity.flutter.plugin'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 26
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    kotlinOptions {
+        jvmTarget = '11'
+    }
+
+    sourceSets {
+        main.kotlin.srcDirs += 'src/main/kotlin'
+    }
+}
+
+dependencies {
+    implementation 'com.width.identity:sdk-activity:1.0.2'
+}

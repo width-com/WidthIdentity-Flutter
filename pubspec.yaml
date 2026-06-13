@@ -1,0 +1,27 @@
+name: flutter_width_identity_sdk_plugin
+description: >-
+  Flutter plugin for the WIDTH Identity Verification SDK (KYC / KYB) —
+  document capture, liveness and verification, powered by the native
+  WidthIdentity iOS and Android SDKs.
+version: 1.0.0
+homepage: https://github.com/width-com/WidthIdentity-Flutter
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.width.identity.flutter.plugin
+        pluginClass: WidthIdentitySdkPlugin
+      ios:
+        pluginClass: FlutterWidthIdentitySdkPlugin
