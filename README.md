@@ -92,7 +92,7 @@ import 'package:flutter_width_identity_sdk_plugin/flutter_width_identity_sdk_plu
 final sdk = WIDTHMobileSDK.init(sdkToken)
     .withCredentials(appId: appId, apiKey: apiKey, domain: domain)
     .withApplicant(customerId: 'C_abc123', email: 'user@example.com')
-    .withForcedDayNightMode(WidthDayNightMode.night) // optional; omit → follows system
+    .withForcedDayNightMode(WIDTHDayNightMode.night) // optional; omit → follows system
     .withHandlers(
       onStatusChanged: (newStatus, prevStatus) { /* terminal status change */ },
       verificationHandler: (isApproved) { /* final approve / reject only */ },
@@ -102,12 +102,12 @@ final sdk = WIDTHMobileSDK.init(sdkToken)
 final result = await sdk.launch(); // resolves when the native flow closes
 
 switch (result.status) {
-  case WidthStatus.approved:        // final decision: approved
-  case WidthStatus.finallyRejected: // final decision: rejected
-  case WidthStatus.pending:         // under manual review
-  case WidthStatus.incomplete:      // mid-flow exit / waiting; resumable
-  case WidthStatus.cancelled:       // discarded; not resumable
-  case WidthStatus.failed:          // see result.exception
+  case WIDTHStatus.approved:        // final decision: approved
+  case WIDTHStatus.finallyRejected: // final decision: rejected
+  case WIDTHStatus.pending:         // under manual review
+  case WIDTHStatus.incomplete:      // mid-flow exit / waiting; resumable
+  case WIDTHStatus.cancelled:       // discarded; not resumable
+  case WIDTHStatus.failed:          // see result.exception
 }
 ```
 
@@ -138,7 +138,7 @@ fires.
 | `cancelled` | User explicitly discarded the verification; **not resumable** |
 | `failed` | Internal error; see `result.exception` |
 
-`result.exception` (`WidthException`) when `failed`: `type` is one of
+`result.exception` (`WIDTHException`) when `failed`: `type` is one of
 `initialization`, `network`, `api`, `permission`, `workflow`, `unknown` — with
 the original `code` (e.g. `W-LIV-499`) and `message` preserved.
 `result.executionId` identifies the run for support.
@@ -151,9 +151,9 @@ the original `code` (e.g. `W-LIV-499`) and `message` preserved.
 | `WIDTHMobileSDKBuilder` | `withCredentials` / `withApplicant` / `withForcedDayNightMode` / `withHandlers` / `build()` |
 | `WIDTHMobileSDK.launch()` | Presents the flow; resolves with the result |
 | `WIDTHMobileSDKResult` | `status` / `success` / `exception` / `executionId` |
-| `WidthStatus` / `WidthException` / `WidthExceptionType` | Status / error |
-| `WidthSDKEvent` / `WidthLogLevel` | Event log |
-| `WidthDayNightMode` | Forced theme |
+| `WIDTHStatus` / `WIDTHException` / `WIDTHExceptionType` | Status / error |
+| `WIDTHSDKEvent` / `WIDTHLogLevel` | Event log |
+| `WIDTHDayNightMode` | Forced theme |
 
 ## Upgrading
 
