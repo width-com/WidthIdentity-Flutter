@@ -1,3 +1,10 @@
+# 1.0.1
+
+- Bump the iOS SDK to `1.0.5`, which fixes an iOS 27 freeze on the UIKit
+  presentation path (frozen shield animation / unresponsive exit dialog) — the
+  plugin now launches the flow directly, dropping the SwiftUI shim workaround.
+- iOS public types are now `WIDTH*`-cased SDK-side too (matches the Dart API).
+
 # 1.0.0
 
 Initial release.

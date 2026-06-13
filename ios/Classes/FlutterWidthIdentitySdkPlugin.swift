@@ -69,12 +69,12 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
             }
 
             let sdk = WIDTHMobileSDK(accessToken: args["accessToken"] as? String ?? "")
-            sdk.credentials = WidthCredentials(
+            sdk.credentials = WIDTHCredentials(
                 appId: args["appId"] as? String ?? "",
                 apiKey: args["apiKey"] as? String ?? "",
                 domain: args["domain"] as? String ?? ""
             )
-            sdk.applicant = WidthApplicant(
+            sdk.applicant = WIDTHApplicant(
                 customerId: args["customerId"] as? String ?? "",
                 email: args["email"] as? String ?? ""
             )
@@ -98,25 +98,12 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
                 }
             }
 
-            // The SDK's UIKit path (`sdk.present(from:)`) has a rendering bug:
-            // IntroScreen's local state stops updating (X dialog / shield pulse
-            // dead) when KycHost sits in the SDK's own hosting controller. The
-            // SwiftUI fullScreenCover path works, so present a transparent
-            // SwiftUI shim and launch through `.widthMobileSDK` instead.
-            let shimHost = UIHostingController(
-                rootView: MobileSDKShim(makeSDK: { sdk })
-            )
-            shimHost.modalPresentationStyle = .overFullScreen
-            shimHost.view.backgroundColor = .clear
-
             sdk.onDidDismiss { [weak self] sdk in
                 self?.inFlight = false
-                shimHost.presentingViewController?.dismiss(animated: false) {
-                    result(Self.serialize(sdk))
-                }
+                result(Self.serialize(sdk))
             }
 
-            presenter.present(shimHost, animated: false)
+            sdk.present(from: presenter)
         }
     }
 
@@ -137,7 +124,7 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
         return map
     }
 
-    private static func wireName(_ status: WidthStatus) -> String {
+    private static func wireName(_ status: WIDTHStatus) -> String {
         switch status {
         case .pending: return "pending"
         case .approved: return "approved"
@@ -148,7 +135,7 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    private static func wireName(_ exception: WidthException) -> String {
+    private static func wireName(_ exception: WIDTHException) -> String {
         switch exception {
         case .initialization: return "initialization"
         case .network: return "network"
@@ -182,22 +169,3 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
         return top
     }
 }
-
-// MARK: - SwiftUI shim around the working fullScreenCover launch path
-
-import SwiftUI
-
-/// Invisible host whose only job is to fire the SDK's SwiftUI launch path
-/// (`.widthMobileSDK` → fullScreenCover) immediately on appearance.
-@available(iOS 16.0, *)
-struct MobileSDKShim: View {
-    @State private var isPresented = true
-    let makeSDK: () -> WIDTHMobileSDK
-
-    var body: some View {
-        Color.clear
-            .ignoresSafeArea()
-            .widthMobileSDK(isPresented: $isPresented, makeSDK: makeSDK)
-    }
-}
-

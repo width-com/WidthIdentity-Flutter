@@ -1,6 +1,6 @@
 # WIDTH Identity Verification Flutter Plugin
 
-Version: `1.0.0` (iOS SDK `1.0.4` / Android SDK `1.0.2`)
+Version: `1.0.1` (iOS SDK `1.0.5` / Android SDK `1.0.2`)
 
 A drop-in Flutter plugin for the WIDTH identity verification flow (KYC/KYB).
 You add one dependency and call one entry point; the native SDK presents the
@@ -22,7 +22,7 @@ dependencies:
   flutter_width_identity_sdk_plugin:
     git:
       url: https://github.com/width-com/WidthIdentity-Flutter.git
-      ref: 1.0.0
+      ref: 1.0.1
 ```
 
 Then `flutter pub get`.
