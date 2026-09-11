@@ -69,19 +69,27 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
             }
 
             let sdk = WIDTHMobileSDK(accessToken: args["accessToken"] as? String ?? "")
+            // The tenant appId / apiKey are encoded inside the accessToken and
+            // decrypted on-device; only the domain is set client-side.
             sdk.credentials = WIDTHCredentials(
-                appId: args["appId"] as? String ?? "",
-                apiKey: args["apiKey"] as? String ?? "",
                 domain: args["domain"] as? String ?? ""
             )
             sdk.applicant = WIDTHApplicant(
                 customerId: args["customerId"] as? String ?? "",
                 email: args["email"] as? String ?? ""
             )
+            // Optional flow pre-selection ("KYC_EVENT" / "KYB_EVENT"); nil lets
+            // the user pick in-SDK.
+            sdk.eventType = args["eventType"] as? String
             switch args["dayNightMode"] as? String {
             case "day": sdk.dayNightMode = .day
             case "night": sdk.dayNightMode = .night
             default: break
+            }
+            // Optional UI language ("en" / "zh"); omitted keeps English — the
+            // native default, which does not follow the device locale.
+            if let language = args["language"] as? String {
+                sdk.language = UILanguage(rawValue: language)
             }
 
             if args["hasOnEvent"] as? Bool == true {

@@ -65,6 +65,40 @@ enum WIDTHExceptionType {
 /// setting it follows the system (there is intentionally no `system` value).
 enum WIDTHDayNightMode { day, night }
 
+/// Optional launch event type. Pre-selects the verification flow and skips the
+/// in-SDK KYC/KYB selection screen. Not setting it lets the user pick in-SDK.
+/// Mirrors the native veneer `eventType` (`"KYC_EVENT"` / `"KYB_EVENT"`).
+enum WIDTHEventType {
+  /// Individual identity verification — maps to `"KYC_EVENT"`.
+  kyc,
+
+  /// Business verification — maps to `"KYB_EVENT"`.
+  kyb,
+}
+
+extension on WIDTHEventType {
+  /// The wire value the native SDKs expect for this flow.
+  String get wireName => switch (this) {
+        WIDTHEventType.kyc => 'KYC_EVENT',
+        WIDTHEventType.kyb => 'KYB_EVENT',
+      };
+}
+
+/// UI language of the verification flow. Mirrors the native `UILanguage`.
+/// Not setting it keeps English — the SDK does not follow the device locale.
+///
+/// Third-party capture screens have their own limits: the document-scan
+/// provider shows Chinese only when the device is online and the tenant
+/// integration enables it (English otherwise); the document reader supports
+/// Simplified Chinese only.
+enum WIDTHLanguage {
+  /// English (native default).
+  en,
+
+  /// 简体中文 (Simplified Chinese).
+  zh,
+}
+
 /// Severity of an SDK lifecycle event. Mirrors the native `SdkLogLevel`.
 enum WIDTHLogLevel { info, warn, error }
 
@@ -274,24 +308,20 @@ class WIDTHMobileSDKBuilder {
   WIDTHMobileSDKBuilder._(this._accessToken);
 
   final String _accessToken;
-  String? _appId;
-  String? _apiKey;
   String? _domain;
   String? _customerId;
   String? _email;
+  WIDTHEventType? _eventType;
   WIDTHDayNightMode? _dayNightMode;
+  WIDTHLanguage? _language;
   WIDTHStatusChangedHandler? _onStatusChanged;
   WIDTHEventHandler? _onEvent;
   WIDTHVerificationHandler? _verificationHandler;
 
-  /// Tenant credentials. Mirrors `withCredentials(appId, apiKey, domain)`.
-  WIDTHMobileSDKBuilder withCredentials({
-    required String appId,
-    required String apiKey,
-    required String domain,
-  }) {
-    _appId = appId;
-    _apiKey = apiKey;
+  /// Tenant routing domain. Mirrors `withCredentials(domain)`. The tenant
+  /// `appId` / `apiKey` are encoded inside the `accessToken` (RiskSec
+  /// `sdkToken`) and decrypted on-device — you no longer pass them.
+  WIDTHMobileSDKBuilder withCredentials({required String domain}) {
     _domain = domain;
     return this;
   }
@@ -307,10 +337,26 @@ class WIDTHMobileSDKBuilder {
     return this;
   }
 
+  /// Optionally pre-selects the verification flow and skips the in-SDK KYC/KYB
+  /// selection screen. **Not calling it lets the user pick in-SDK.** Mirrors
+  /// the native veneer `eventType` / `withEventType`.
+  WIDTHMobileSDKBuilder withEventType(WIDTHEventType eventType) {
+    _eventType = eventType;
+    return this;
+  }
+
   /// Forces day/night theme. **Not calling it follows the system.**
   /// Mirrors `withForcedDayNightMode`.
   WIDTHMobileSDKBuilder withForcedDayNightMode(WIDTHDayNightMode mode) {
     _dayNightMode = mode;
+    return this;
+  }
+
+  /// Sets the UI language of the flow. **Not calling it keeps English** — the
+  /// native SDKs do not follow the device locale. Mirrors `withLanguage`
+  /// (Android) / `sdk.language` (iOS).
+  WIDTHMobileSDKBuilder withLanguage(WIDTHLanguage language) {
+    _language = language;
     return this;
   }
 
@@ -335,7 +381,7 @@ class WIDTHMobileSDKBuilder {
   /// the native SDK and surface as a [WIDTHStatus.failed] result with code
   /// `W-INIT-101`.
   WIDTHMobileSDK build() {
-    if (_appId == null || _apiKey == null || _domain == null) {
+    if (_domain == null) {
       throw StateError('withCredentials(...) must be called before build()');
     }
     if (_customerId == null || _email == null) {
@@ -344,12 +390,12 @@ class WIDTHMobileSDKBuilder {
     return WIDTHMobileSDK._(
       launchArgs: <String, dynamic>{
         'accessToken': _accessToken,
-        'appId': _appId,
-        'apiKey': _apiKey,
         'domain': _domain,
         'customerId': _customerId,
         'email': _email,
+        'eventType': _eventType?.wireName,
         'dayNightMode': _dayNightMode?.name,
+        'language': _language?.name,
         'hasOnEvent': _onEvent != null,
       },
       onStatusChanged: _onStatusChanged,

@@ -1,3 +1,30 @@
+# 1.0.2
+
+- Bump native SDKs to the **production** builds: iOS `1.0.11`, Android
+  `com.width.identity:sdk-activity` `1.0.11`. The native SDKs are
+  single-environment; these are the first published builds that talk to WIDTH
+  production, so the `domain` / `accessToken` you pass must be production
+  credentials (another environment's token fails security init with
+  `W-RISK-102`).
+- **Breaking:** `withCredentials(...)` no longer takes `appId` / `apiKey` — pass
+  only `domain`. The tenant `appId` / `apiKey` are now encoded inside the
+  `accessToken` (RiskSec `sdkToken`) and decrypted on-device by the native SDKs.
+  Migrate by deleting the `appId:` / `apiKey:` arguments from every
+  `withCredentials(...)` call.
+- Add optional `withEventType(WIDTHEventType.kyc | .kyb)` to pre-select the
+  verification flow and skip the in-SDK KYC/KYB selection screen; omit to let
+  the user pick in-SDK.
+- Add optional `withLanguage(WIDTHLanguage.en | .zh)` for the UI language;
+  omit to keep English (the native default — never the device locale).
+- **New host-app build requirements** from the native SDKs' bundled AWS
+  liveness engine, both documented in the README:
+  - Android: enable core library desugaring in your app module
+    (`isCoreLibraryDesugaringEnabled` + `coreLibraryDesugaring(
+    "com.android.tools:desugar_jdk_libs:2.1.5")`), and on AGP 9 set
+    `android.uniquePackageNames=false` in `gradle.properties`.
+  - iOS: add `NSSpeechRecognitionUsageDescription` to `Info.plist` — required
+    by App Store ingestion, never requested at runtime.
+
 # 1.0.1
 
 - Bump the iOS SDK to `1.0.5`, which fixes an iOS 27 freeze on the UIKit

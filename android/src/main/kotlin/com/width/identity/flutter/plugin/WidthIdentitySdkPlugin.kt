@@ -8,6 +8,7 @@ import com.width.identity.activity.CredentialsConfig
 import com.width.identity.activity.CustomerConfig
 import com.width.identity.activity.SdkLogging
 import com.width.identity.activity.ThemeConfig
+import com.width.identity.activity.UILanguage
 import com.width.identity.activity.VerificationInput
 import com.width.identity.activity.WIDTHCompletionResult
 import com.width.identity.activity.WIDTHException
@@ -113,9 +114,9 @@ class WidthIdentitySdkPlugin :
 
         val input = try {
             VerificationInput(
+                // The tenant appId / apiKey are encoded inside the sdkToken and
+                // decrypted on-device; only the domain is set client-side.
                 credentials = CredentialsConfig(
-                    appId = call.argument<String>("appId").orEmpty(),
-                    apiKey = call.argument<String>("apiKey").orEmpty(),
                     domain = call.argument<String>("domain").orEmpty(),
                     sdkToken = call.argument<String>("accessToken").orEmpty(),
                 ),
@@ -130,6 +131,15 @@ class WidthIdentitySdkPlugin :
                         else -> "SYSTEM"
                     },
                 ),
+                // Optional flow pre-selection ("KYC_EVENT" / "KYB_EVENT"); null
+                // lets the user pick in-SDK.
+                eventType = call.argument<String>("eventType"),
+                // Optional UI language ("en" / "zh"); absent keeps English — the
+                // native default, which does not follow the device locale.
+                language = when (call.argument<String>("language")) {
+                    "zh" -> UILanguage.ZH
+                    else -> UILanguage.EN
+                },
             )
         } catch (e: IllegalArgumentException) {
             // Mirrors the iOS façade: invalid input is a failed terminal status,
