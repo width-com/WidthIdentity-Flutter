@@ -67,13 +67,19 @@ enum WIDTHDayNightMode { day, night }
 
 /// Optional launch event type. Pre-selects the verification flow and skips the
 /// in-SDK KYC/KYB selection screen. Not setting it lets the user pick in-SDK.
-/// Mirrors the native veneer `eventType` (`"KYC_EVENT"` / `"KYB_EVENT"`).
+/// Mirrors the native veneer `eventType` (`"KYC_EVENT"` / `"KYB_EVENT"` /
+/// `"CUSTOM_EVENT"`).
 enum WIDTHEventType {
   /// Individual identity verification — maps to `"KYC_EVENT"`.
   kyc,
 
   /// Business verification — maps to `"KYB_EVENT"`.
   kyb,
+
+  /// A custom event — maps to `"CUSTOM_EVENT"`. Valid only together with
+  /// [WIDTHMobileSDKBuilder.withWorkflowId]: one custom event can have several
+  /// published workflows, so the type alone cannot say which one to start.
+  custom,
 }
 
 extension on WIDTHEventType {
@@ -81,6 +87,7 @@ extension on WIDTHEventType {
   String get wireName => switch (this) {
         WIDTHEventType.kyc => 'KYC_EVENT',
         WIDTHEventType.kyb => 'KYB_EVENT',
+        WIDTHEventType.custom => 'CUSTOM_EVENT',
       };
 }
 
@@ -162,8 +169,7 @@ class WIDTHMobileSDKResult {
   bool get success => status == WIDTHStatus.approved;
 
   @override
-  String toString() =>
-      'WIDTHMobileSDKResult(status: ${status.name}'
+  String toString() => 'WIDTHMobileSDKResult(status: ${status.name}'
       '${exception != null ? ', exception: $exception' : ''}'
       '${executionId != null ? ', executionId: $executionId' : ''})';
 }
@@ -186,10 +192,12 @@ typedef WIDTHVerificationHandler = void Function(bool isApproved);
 class WIDTHMobileSDK {
   WIDTHMobileSDK._({
     required Map<String, dynamic> launchArgs,
+    String? inputError,
     WIDTHStatusChangedHandler? onStatusChanged,
     WIDTHEventHandler? onEvent,
     WIDTHVerificationHandler? verificationHandler,
   })  : _launchArgs = launchArgs,
+        _inputError = inputError,
         _onStatusChanged = onStatusChanged,
         _onEvent = onEvent,
         _verificationHandler = verificationHandler;
@@ -200,6 +208,11 @@ class WIDTHMobileSDK {
       WIDTHMobileSDKBuilder._(accessToken);
 
   final Map<String, dynamic> _launchArgs;
+
+  /// Set when a launch field could not be carried to the native SDK (see
+  /// [WIDTHMobileSDKBuilder.withCustomFields]); [launch] then fails the same
+  /// way the native SDKs fail invalid input, without opening the flow.
+  final String? _inputError;
   final WIDTHStatusChangedHandler? _onStatusChanged;
   final WIDTHEventHandler? _onEvent;
   final WIDTHVerificationHandler? _verificationHandler;
@@ -226,6 +239,17 @@ class WIDTHMobileSDK {
   Future<WIDTHMobileSDKResult> launch() async {
     if (_inFlight) {
       throw StateError('A verification flow is already in progress.');
+    }
+    final inputError = _inputError;
+    if (inputError != null) {
+      return _deliver(WIDTHMobileSDKResult(
+        status: WIDTHStatus.failed,
+        exception: WIDTHException(
+          type: WIDTHExceptionType.initialization,
+          code: _initInvalidInput,
+          message: inputError,
+        ),
+      ));
     }
     _inFlight = true;
     _channel.setMethodCallHandler(_handleNativeCall);
@@ -269,8 +293,8 @@ class WIDTHMobileSDK {
   }
 
   static WIDTHMobileSDKResult _parseResult(Map<String, dynamic> raw) {
-    final status = WIDTHStatus.values.asNameMap()[raw['status']] ??
-        WIDTHStatus.failed;
+    final status =
+        WIDTHStatus.values.asNameMap()[raw['status']] ?? WIDTHStatus.failed;
     WIDTHException? exception;
     if (status == WIDTHStatus.failed) {
       exception = WIDTHException(
@@ -312,8 +336,12 @@ class WIDTHMobileSDKBuilder {
   String? _customerId;
   String? _email;
   WIDTHEventType? _eventType;
+  String? _workflowId;
   WIDTHDayNightMode? _dayNightMode;
   WIDTHLanguage? _language;
+  String? _shareToken;
+  Map<String, Object?>? _customFields;
+  Map<String, Object?>? _eventFields;
   WIDTHStatusChangedHandler? _onStatusChanged;
   WIDTHEventHandler? _onEvent;
   WIDTHVerificationHandler? _verificationHandler;
@@ -338,10 +366,28 @@ class WIDTHMobileSDKBuilder {
   }
 
   /// Optionally pre-selects the verification flow and skips the in-SDK KYC/KYB
-  /// selection screen. **Not calling it lets the user pick in-SDK.** Mirrors
-  /// the native veneer `eventType` / `withEventType`.
+  /// selection screen. **Not calling it lets the user pick in-SDK.**
+  /// [WIDTHEventType.custom] is valid only together with [withWorkflowId].
+  /// Mirrors the native veneer `eventType` / `withEventType`.
   WIDTHMobileSDKBuilder withEventType(WIDTHEventType eventType) {
     _eventType = eventType;
+    return this;
+  }
+
+  /// Optionally launches one specific published workflow by id, skipping the
+  /// in-SDK selection screen — for an event with several published workflows,
+  /// e.g. a custom event with basic and advanced levels. Your server gets a
+  /// custom event's workflow ids from `workflow.custom.list`.
+  ///
+  /// Requires [withEventType], set to the category of the event the workflow
+  /// belongs to ([WIDTHEventType.custom] for a custom event). The server bills
+  /// the verification by that event type and does not check it against the
+  /// workflow. When the customer already has this workflow in progress, the
+  /// SDK resumes it. Leading / trailing whitespace is removed; whitespace inside
+  /// or more than 64 characters fails the launch with `W-INIT-101`. Mirrors
+  /// `withWorkflowId` (Android) / `sdk.workflowId` (iOS).
+  WIDTHMobileSDKBuilder withWorkflowId(String workflowId) {
+    _workflowId = workflowId;
     return this;
   }
 
@@ -357,6 +403,59 @@ class WIDTHMobileSDKBuilder {
   /// (Android) / `sdk.language` (iOS).
   WIDTHMobileSDKBuilder withLanguage(WIDTHLanguage language) {
     _language = language;
+    return this;
+  }
+
+  /// Optional Reusable KYC share token. If a partner shared a customer's
+  /// verified profile with your tenant, pass the token you received; when the
+  /// workflow has a Reusable Identity / Reusable Width ID step, the SDK asks the
+  /// customer whether to reuse it. Blank launches without one; more than 256
+  /// characters fails the launch with `W-INIT-101`. The native SDKs keep the
+  /// token in memory only and never log it. Mirrors `withShareToken` (Android)
+  /// / `sdk.shareToken` (iOS).
+  WIDTHMobileSDKBuilder withShareToken(String shareToken) {
+    _shareToken = shareToken;
+    return this;
+  }
+
+  /// Optional values for the **Custom Fields** declared on the workflow's Flow
+  /// Event node, e.g. `{'amount': '50000', 'currency': 'USDT', 'vip': true}`.
+  /// Keys not declared there are ignored.
+  ///
+  /// - Keys: letters, digits and `_`, not starting with a digit.
+  /// - Values: `String`, finite `num`, `bool`, `null`, and `List` / `Map` (with
+  ///   `String` keys) of those, at most 16 levels deep and 16,384 characters as
+  ///   JSON. Send money and other exact decimals as strings.
+  /// - Sent only when a new verification starts; a resumed one keeps the values
+  ///   it was created with. Values come from the device, so anything your risk
+  ///   rules must trust should come from your server.
+  ///
+  /// The map is copied when [build] runs. Invalid input fails the launch with
+  /// `W-INIT-101`, naming the field, never its value. Mirrors
+  /// `withCustomFields` (Android) / `sdk.customFields` (iOS).
+  WIDTHMobileSDKBuilder withCustomFields(Map<String, Object?> customFields) {
+    _customFields = customFields;
+    return this;
+  }
+
+  /// Optional values for the **Fields declared on the event** your workflow is
+  /// bound to — the same fields a server-side API call sends, e.g.
+  /// `{'riskLevel': 'HIGH'}`.
+  ///
+  /// - Keys: the event field's name; a dotted name such as `applicant.type` is a
+  ///   nested map (`{'applicant': {'type': 'VIP'}}`). Keys cannot be blank or
+  ///   contain `.`. Don't use `requestNo`, `schedulerTaskId`,
+  ///   `sourceWorkflowInstanceId`, `globalContext`, `headers`, `tenantId`,
+  ///   `domainId`, `source`, `customerType` or `userId`.
+  /// - Values and size limits: as in [withCustomFields].
+  /// - The event's rules apply: a missing required field or a value of the
+  ///   wrong type makes the server reject the verification and the launch
+  ///   fails. Keys the SDK sends itself keep the SDK's value.
+  /// - Sent only when a new verification starts, like [withCustomFields].
+  ///
+  /// Mirrors `withEventFields` (Android) / `sdk.eventFields` (iOS).
+  WIDTHMobileSDKBuilder withEventFields(Map<String, Object?> eventFields) {
+    _eventFields = eventFields;
     return this;
   }
 
@@ -377,15 +476,25 @@ class WIDTHMobileSDKBuilder {
   }
 
   /// Validates that required fields were provided and returns a
-  /// ready-to-launch [WIDTHMobileSDK]. Blank values are still validated by
-  /// the native SDK and surface as a [WIDTHStatus.failed] result with code
-  /// `W-INIT-101`.
+  /// ready-to-launch [WIDTHMobileSDK]. Every other rule (blank values, event
+  /// type / workflow id combination, field keys and sizes) is validated by the
+  /// native SDK and surfaces from [WIDTHMobileSDK.launch] as a
+  /// [WIDTHStatus.failed] result with code `W-INIT-101`.
   WIDTHMobileSDK build() {
     if (_domain == null) {
       throw StateError('withCredentials(...) must be called before build()');
     }
     if (_customerId == null || _email == null) {
       throw StateError('withApplicant(...) must be called before build()');
+    }
+    Object? customFields;
+    Object? eventFields;
+    String? inputError;
+    try {
+      customFields = _launchFields(_customFields, 'customFields');
+      eventFields = _launchFields(_eventFields, 'eventFields');
+    } on _LaunchFieldError catch (e) {
+      inputError = e.message;
     }
     return WIDTHMobileSDK._(
       launchArgs: <String, dynamic>{
@@ -394,13 +503,75 @@ class WIDTHMobileSDKBuilder {
         'customerId': _customerId,
         'email': _email,
         'eventType': _eventType?.wireName,
+        'workflowId': _workflowId,
         'dayNightMode': _dayNightMode?.name,
         'language': _language?.name,
+        'shareToken': _shareToken,
+        'customFields': customFields,
+        'eventFields': eventFields,
         'hasOnEvent': _onEvent != null,
       },
+      inputError: inputError,
       onStatusChanged: _onStatusChanged,
       onEvent: _onEvent,
       verificationHandler: _verificationHandler,
     );
   }
+}
+
+/// The code the native SDKs give invalid launch input.
+const String _initInvalidInput = 'W-INIT-101';
+
+/// Nesting cap of a launch-field value — the native SDKs' limit, checked here
+/// too so a cyclic map fails cleanly instead of overflowing the stack.
+const int _launchFieldsMaxDepth = 16;
+
+class _LaunchFieldError implements Exception {
+  const _LaunchFieldError(this.message);
+  final String message;
+}
+
+/// Copies a launch-field map into the plain JSON-shaped values the platform
+/// channel carries the same way to both native SDKs: `null`, `String`, `bool`,
+/// `int`, `double`, `List` and `Map<String, …>`. Any other `Iterable` becomes
+/// a list. Key rules, finite numbers and the size cap are the native SDKs' to
+/// check; this rejects only what the bridge cannot carry, naming the key path
+/// (never the value — values may be personal data).
+Object? _launchFields(Map<String, Object?>? fields, String label) {
+  if (fields == null) return null;
+  return <String, Object?>{
+    for (final entry in fields.entries)
+      entry.key: _launchFieldValue(entry.value, label, entry.key, 1),
+  };
+}
+
+Object? _launchFieldValue(Object? value, String label, String path, int depth) {
+  if (depth > _launchFieldsMaxDepth) {
+    throw _LaunchFieldError(
+        '$label.$path is nested deeper than $_launchFieldsMaxDepth levels');
+  }
+  if (value == null || value is String || value is bool || value is num) {
+    return value;
+  }
+  if (value is Map) {
+    final copy = <String, Object?>{};
+    for (final entry in value.entries) {
+      final key = entry.key;
+      if (key is! String) {
+        throw _LaunchFieldError('$label.$path has a non-string key');
+      }
+      copy[key] =
+          _launchFieldValue(entry.value, label, '$path.$key', depth + 1);
+    }
+    return copy;
+  }
+  if (value is Iterable) {
+    var i = 0;
+    return <Object?>[
+      for (final item in value)
+        _launchFieldValue(item, label, '$path[${i++}]', depth + 1),
+    ];
+  }
+  throw _LaunchFieldError('$label.$path has unsupported type '
+      '${value.runtimeType}; use a string, number, boolean, null, list or map');
 }

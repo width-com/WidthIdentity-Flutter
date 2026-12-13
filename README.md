@@ -1,6 +1,6 @@
 # WIDTH Identity Verification Flutter Plugin
 
-Version: `1.0.2` (iOS SDK `1.0.11` / Android SDK `1.0.11`)
+Version: `1.0.3` (iOS SDK `1.0.16` / Android SDK `1.0.17`)
 
 A drop-in Flutter plugin for the WIDTH identity verification flow (KYC/KYB).
 You add one dependency and call one entry point; the native SDK presents the
@@ -10,8 +10,8 @@ full capture / liveness / review UI full-screen and returns a single result.
 
 - Flutter 3.10 or later
 - iOS 16.0+ deployment target, Xcode 16+, CocoaPods
-- Android minSdk 26 (Android 8.0), compileSdk 36, core library desugaring
-  enabled (see [Android](#android))
+- Android minSdk 26 (Android 8.0), compileSdk 36, Android Gradle Plugin
+  8.9.1+, Kotlin 2.2+, plus two app-module settings (see [Android](#android))
 
 The native SDKs are **single-environment** — each published build talks to one
 WIDTH environment, baked in at build time. The versions pinned by this release
@@ -29,7 +29,7 @@ dependencies:
   flutter_width_identity_sdk_plugin:
     git:
       url: https://github.com/width-com/WidthIdentity-Flutter.git
-      ref: 1.0.2
+      ref: 1.0.3
 ```
 
 Then `flutter pub get`.
@@ -54,14 +54,21 @@ Set `minSdk 26` in `android/app/build.gradle`. The plugin registers the WIDTH
 Maven repository, the vendor OCR repositories (Veriff, Regula), and the native
 dependency automatically.
 
-Two build settings are required by the native SDK's bundled AWS liveness
-engine — both on **your app**, neither involves your source code:
+The native SDK is compiled with Kotlin 2.3, so your app's Kotlin Gradle plugin
+must be 2.2 or later (the plugin's Kotlin is compiled with your app's), and the
+Android Gradle Plugin 8.9.1 or later.
+
+Two settings are required on **your app module** — neither involves your source
+code:
 
 ```kotlin
 // android/app/build.gradle.kts
 android {
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
+    }
+    androidResources {
+        noCompress += listOf("task", "onnx", "tflite")  // on-device models
     }
 }
 
@@ -70,9 +77,12 @@ dependencies {
 }
 ```
 
-The engine's Amplify AARs declare "requires core library desugaring" in their
-metadata, and AGP enforces that on the app module regardless of your `minSdk`;
-without it the build fails outright.
+- **Desugaring:** the liveness engine's Amplify AARs declare "requires core
+  library desugaring" in their metadata, and AGP enforces that on the app module
+  regardless of your `minSdk`; without it the build fails outright.
+- **`noCompress`:** the SDK's on-device face models are memory-mapped at runtime
+  and must be stored uncompressed in the APK. A library cannot set this for your
+  app, so the app declares it.
 
 ```properties
 # android/gradle.properties — AGP 9 only
@@ -128,8 +138,13 @@ iOS — add to `ios/Runner/Info.plist`:
 <string>Used to select identity document images.</string>
 ```
 
-Android — the SDK's manifest merges its permissions automatically; the camera
-runtime permission is requested by the SDK inside its own Activity.
+Android — the SDK's manifest merges its permissions automatically, and the SDK
+requests `CAMERA` / `RECORD_AUDIO` itself inside its own Activity. Because they
+end up in your app, list them in your Google Play Data Safety form: `CAMERA`,
+`RECORD_AUDIO`, `INTERNET`, `ACCESS_NETWORK_STATE`, `NFC`, `WAKE_LOCK`,
+`VIBRATE`, `FLASHLIGHT`, `ACCESS_COARSE_LOCATION` (never requested; used only if
+your app already holds it), `DETECT_SCREEN_RECORDING` (Android 15+),
+`READ_BASIC_PHONE_STATE` (Android 13+).
 
 ## Launch the verification flow
 
@@ -159,6 +174,61 @@ switch (result.status) {
   case WIDTHStatus.failed:          // see result.exception
 }
 ```
+
+## Launch options (optional)
+
+| Builder call | Default | Use |
+|---|---|---|
+| `withEventType(...)` | the user picks | `kyc` / `kyb` start that flow directly; `custom` needs `withWorkflowId` |
+| `withWorkflowId(id)` | — | Start one specific published workflow (below) |
+| `withLanguage(...)` | English | `en` / `zh` (see [UI language](#ui-language-optional)) |
+| `withForcedDayNightMode(...)` | follows the system | `day` / `night` |
+| `withCustomFields({...})` | — | Values for the **Custom Fields** of the workflow's Flow Event node (below) |
+| `withEventFields({...})` | — | Values for the **Fields** declared on the event (below) |
+| `withShareToken(token)` | — | A Reusable KYC share token received from a partner (below) |
+
+Invalid input never throws: `launch()` resolves with `failed` and code
+`W-INIT-101`, the message naming the problem.
+
+**`withCustomFields` / `withEventFields`**
+
+```dart
+.withCustomFields({'amount': '50000', 'currency': 'USDT', 'vip': true})
+.withEventFields({'riskLevel': 'HIGH'})
+```
+
+- Values: `String`, finite numbers, `bool`, `null`, and lists / maps (with
+  `String` keys) of those — at most 16 levels deep and 16,384 characters as
+  JSON. Send money and other exact decimals as strings.
+- `withCustomFields` keys: letters, digits and `_`, not starting with a digit.
+  Keys not declared on the Flow Event node are ignored.
+- `withEventFields` keys: the field names declared on the event (`applicant.type`
+  is a nested map: `{'applicant': {'type': 'VIP'}}`). A missing required field or
+  a value of the wrong type makes the launch fail. Don't use `requestNo`,
+  `schedulerTaskId`, `sourceWorkflowInstanceId`, `globalContext`, `headers`,
+  `tenantId`, `domainId`, `source`, `customerType` or `userId`.
+- Both are sent only when a new verification starts; a resumed one keeps its
+  original values. They come from the device, so values your risk rules must
+  trust should come from your server.
+
+**`withWorkflowId`** — for an event with several published workflows, e.g. a
+custom event with basic and advanced levels. Get the id with
+`workflow.custom.list` from your server, and set `withEventType` with it
+(`WIDTHEventType.custom` for a custom event):
+
+```dart
+.withEventType(WIDTHEventType.custom)
+.withWorkflowId('6b10dad5…')
+```
+
+The event is available on a platform only while the workflow created most
+recently under it is published with that platform ticked; otherwise the launch
+fails with `W-INIT-413`.
+
+**`withShareToken`** — if a partner shared a customer's verified profile with
+you, pass the token you received (up to 256 characters). When the workflow has a
+Reusable Identity / Reusable Width ID step, the SDK asks the customer whether to
+reuse it.
 
 ## Event logging (optional)
 
@@ -204,17 +274,29 @@ Chinese only.
 the original `code` (e.g. `W-LIV-499`) and `message` preserved.
 `result.executionId` identifies the run for support.
 
+`failed` codes to know:
+
+- `W-INIT-101` — invalid launch input; `message` says which.
+- `W-WF-104` / `W-WF-105` / `W-WF-106` — the server ended the verification (a
+  step failed, it timed out, or it was cancelled elsewhere). Look up the
+  `executionId` on the platform; the next launch starts a new verification. Not a
+  rejection of the user.
+- `W-WF-201` — the workflow reached a step this SDK version can't show; `message`
+  names it. The verification stays open, so the next launch shows the same error
+  until the workflow is changed or the plugin upgraded; cancel verifications
+  already stuck there on the server side.
+
 ## Public API
 
 | Symbol | Purpose |
 |---|---|
 | `WIDTHMobileSDK.init(accessToken)` | Entry point, returns the builder |
-| `WIDTHMobileSDKBuilder` | `withCredentials` / `withApplicant` / `withEventType` / `withForcedDayNightMode` / `withLanguage` / `withHandlers` / `build()` |
+| `WIDTHMobileSDKBuilder` | `withCredentials` / `withApplicant` / `withEventType` / `withWorkflowId` / `withForcedDayNightMode` / `withLanguage` / `withCustomFields` / `withEventFields` / `withShareToken` / `withHandlers` / `build()` |
 | `WIDTHMobileSDK.launch()` | Presents the flow; resolves with the result |
 | `WIDTHMobileSDKResult` | `status` / `success` / `exception` / `executionId` |
 | `WIDTHStatus` / `WIDTHException` / `WIDTHExceptionType` | Status / error |
 | `WIDTHSDKEvent` / `WIDTHLogLevel` | Event log |
-| `WIDTHEventType` | Optional KYC/KYB flow pre-selection |
+| `WIDTHEventType` | Optional flow pre-selection (`kyc` / `kyb` / `custom`) |
 | `WIDTHDayNightMode` | Forced theme |
 | `WIDTHLanguage` | Optional UI language (`en` default / `zh`) |
 

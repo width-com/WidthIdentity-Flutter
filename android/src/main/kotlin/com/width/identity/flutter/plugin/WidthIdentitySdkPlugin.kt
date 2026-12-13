@@ -131,8 +131,9 @@ class WidthIdentitySdkPlugin :
                         else -> "SYSTEM"
                     },
                 ),
-                // Optional flow pre-selection ("KYC_EVENT" / "KYB_EVENT"); null
-                // lets the user pick in-SDK.
+                // Optional flow pre-selection ("KYC_EVENT" / "KYB_EVENT" /
+                // "CUSTOM_EVENT"); null lets the user pick in-SDK. The SDK checks
+                // the eventType / workflowId combination.
                 eventType = call.argument<String>("eventType"),
                 // Optional UI language ("en" / "zh"); absent keeps English — the
                 // native default, which does not follow the device locale.
@@ -140,6 +141,13 @@ class WidthIdentitySdkPlugin :
                     "zh" -> UILanguage.ZH
                     else -> UILanguage.EN
                 },
+                shareToken = call.argument<String>("shareToken"),
+                // The channel decodes these as HashMap / ArrayList / Int / Long /
+                // Double / Boolean / String / null — the value types the SDK's
+                // field codec takes; it validates keys, depth and size.
+                customFields = call.argument<Map<String, Any?>>("customFields"),
+                eventFields = call.argument<Map<String, Any?>>("eventFields"),
+                workflowId = call.argument<String>("workflowId"),
             )
         } catch (e: IllegalArgumentException) {
             // Mirrors the iOS façade: invalid input is a failed terminal status,

@@ -1,3 +1,27 @@
+# 1.0.3
+
+- Bump native SDKs: iOS `1.0.16`, Android `com.width.identity:sdk-activity`
+  `1.0.17` (both production builds). Pop-up Message workflow steps are now
+  supported (they used to end with `W-WF-201`), plus the native fixes since
+  1.0.11.
+- Add optional launch options, mirroring the native SDKs:
+  - `withWorkflowId(id)` — launch one specific published workflow, skipping the
+    in-SDK selection screen. Requires `withEventType`.
+  - `WIDTHEventType.custom` (`"CUSTOM_EVENT"`) — a custom event; valid only with
+    `withWorkflowId`.
+  - `withCustomFields({...})` — values for the workflow Flow Event node's Custom
+    Fields.
+  - `withEventFields({...})` — values for the Fields declared on the event.
+  - `withShareToken(token)` — a Reusable KYC share token from a partner.
+  Invalid input resolves `launch()` with `failed` / `W-INIT-101`, as before.
+- **New Android host-app requirements**, documented in the README:
+  - `androidResources { noCompress += listOf("task", "onnx", "tflite") }` in
+    your app module — the SDK's face models are memory-mapped and must be stored
+    uncompressed.
+  - Android Gradle Plugin 8.9.1+ and Kotlin 2.2+ (the native SDK is compiled
+    with Kotlin 2.3).
+- No breaking changes to the Dart API.
+
 # 1.0.2
 
 - Bump native SDKs to the **production** builds: iOS `1.0.11`, Android
