@@ -334,7 +334,6 @@ class WIDTHMobileSDKBuilder {
   final String _accessToken;
   String? _domain;
   String? _customerId;
-  String? _email;
   WIDTHEventType? _eventType;
   String? _workflowId;
   WIDTHDayNightMode? _dayNightMode;
@@ -354,14 +353,14 @@ class WIDTHMobileSDKBuilder {
     return this;
   }
 
-  /// The end user being verified. Both fields are required and must be
-  /// non-blank. Mirrors `withApplicant(customerId, email)`.
-  WIDTHMobileSDKBuilder withApplicant({
-    required String customerId,
-    required String email,
-  }) {
+  /// The end user being verified. [customerId] is required and must be
+  /// non-blank — it is all the SDK needs to start, and the next launch for the
+  /// same customer resumes their unfinished verification. The customer's email
+  /// and phone are optional: pass them as `'email'` / `'phone'` in
+  /// [withEventFields]. Mirrors `withApplicant(customerId)` (Android) /
+  /// `WIDTHApplicant(customerId:)` (iOS).
+  WIDTHMobileSDKBuilder withApplicant({required String customerId}) {
     _customerId = customerId;
-    _email = email;
     return this;
   }
 
@@ -440,8 +439,13 @@ class WIDTHMobileSDKBuilder {
 
   /// Optional values for the **Fields declared on the event** your workflow is
   /// bound to — the same fields a server-side API call sends, e.g.
-  /// `{'riskLevel': 'HIGH'}`.
+  /// `{'email': 'user@example.com', 'riskLevel': 'HIGH'}`.
   ///
+  /// - The customer's email and phone, if you have them, go here as `'email'` /
+  ///   `'phone'` (strings, both optional; at most 254 and 64 characters). The
+  ///   SDK also registers the customer with the email: each `customerId` is
+  ///   bound to the first email it is launched with, and an email to one
+  ///   `customerId`; a launch that breaks this fails with `W-INIT-411`.
   /// - Keys: the event field's name; a dotted name such as `applicant.type` is a
   ///   nested map (`{'applicant': {'type': 'VIP'}}`). Keys cannot be blank or
   ///   contain `.`. Don't use `requestNo`, `schedulerTaskId`,
@@ -484,7 +488,7 @@ class WIDTHMobileSDKBuilder {
     if (_domain == null) {
       throw StateError('withCredentials(...) must be called before build()');
     }
-    if (_customerId == null || _email == null) {
+    if (_customerId == null) {
       throw StateError('withApplicant(...) must be called before build()');
     }
     Object? customFields;
@@ -501,7 +505,6 @@ class WIDTHMobileSDKBuilder {
         'accessToken': _accessToken,
         'domain': _domain,
         'customerId': _customerId,
-        'email': _email,
         'eventType': _eventType?.wireName,
         'workflowId': _workflowId,
         'dayNightMode': _dayNightMode?.name,

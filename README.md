@@ -1,6 +1,6 @@
 # WIDTH Identity Verification Flutter Plugin
 
-Version: `1.0.3` (iOS SDK `1.0.16` / Android SDK `1.0.17`)
+Version: `1.0.4` (iOS SDK `1.0.17` / Android SDK `1.0.18`)
 
 A drop-in Flutter plugin for the WIDTH identity verification flow (KYC/KYB).
 You add one dependency and call one entry point; the native SDK presents the
@@ -13,15 +13,13 @@ full capture / liveness / review UI full-screen and returns a single result.
 - Android minSdk 26 (Android 8.0), compileSdk 36, Android Gradle Plugin
   8.9.1+, Kotlin 2.2+, plus two app-module settings (see [Android](#android))
 
-The native SDKs are **single-environment** — each published build talks to one
-WIDTH environment, baked in at build time. The versions pinned by this release
-are production builds, so the `domain` / `accessToken` WIDTH issues you must be
-production credentials too (a token from another environment never gets past
-the SDK's security init, surfacing as `W-RISK-102`).
+Flutter 3.10 is the minimum for the plugin's Dart side. On Android, your
+project must also be on the AGP and Kotlin versions above, whatever its Flutter
+version. This release was verified with Flutter 3.44 (AGP 9.0.1, Kotlin 2.3.20).
 
 ## Installation
 
-The plugin is distributed through WIDTH's private Git repository. Add it to
+The plugin is distributed from WIDTH's Git repository on GitHub. Add it to
 your `pubspec.yaml`:
 
 ```yaml
@@ -29,14 +27,14 @@ dependencies:
   flutter_width_identity_sdk_plugin:
     git:
       url: https://github.com/width-com/WidthIdentity-Flutter.git
-      ref: 1.0.3
+      ref: 1.0.4
 ```
 
 Then `flutter pub get`.
 
 ### iOS
 
-The native `WidthIdentity` pod resolves from WIDTH's private Specs repo.
+The native `WidthIdentity` pod is published to WIDTH's Specs repo.
 Declare both sources at the top of `ios/Podfile`, and set the platform:
 
 ```ruby
@@ -50,7 +48,8 @@ Then `cd ios && pod install`.
 
 ### Android
 
-Set `minSdk 26` in `android/app/build.gradle`. The plugin registers the WIDTH
+Set `minSdk = 26` in `android/app/build.gradle.kts` (or `android/app/build.gradle`
+if your project uses Groovy). The plugin registers the WIDTH
 Maven repository, the vendor OCR repositories (Veriff, Regula), and the native
 dependency automatically.
 
@@ -77,6 +76,24 @@ dependencies {
 }
 ```
 
+The same settings in Groovy:
+
+```groovy
+// android/app/build.gradle
+android {
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+    }
+    androidResources {
+        noCompress 'task', 'onnx', 'tflite'  // on-device models
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+}
+```
+
 - **Desugaring:** the liveness engine's Amplify AARs declare "requires core
   library desugaring" in their metadata, and AGP enforces that on the app module
   regardless of your `minSdk`; without it the build fails outright.
@@ -96,7 +113,7 @@ the same namespace `org.tensorflow.lite.support` — an upstream packaging bug.
 Without the flag the build fails with `Validation failed, exiting`.
 
 If your project enforces `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, declare the
-repositories in `android/settings.gradle` instead:
+repositories in `android/settings.gradle.kts` instead:
 
 ```kotlin
 dependencyResolutionManagement {
@@ -132,11 +149,9 @@ iOS — add to `ios/Runner/Info.plist`:
      unreachable API inside the AWS liveness component). -->
 <key>NSSpeechRecognitionUsageDescription</key>
 <string>This app does not request speech recognition.</string>
-<!-- Optional: only if your app also lets users pick a document image from the
-     photo library. -->
-<key>NSPhotoLibraryUsageDescription</key>
-<string>Used to select identity document images.</string>
 ```
+
+No photo library key is needed — images are picked with the system photo picker.
 
 Android — the SDK's manifest merges its permissions automatically, and the SDK
 requests `CAMERA` / `RECORD_AUDIO` itself inside its own Activity. Because they
@@ -146,14 +161,31 @@ end up in your app, list them in your Google Play Data Safety form: `CAMERA`,
 your app already holds it), `DETECT_SCREEN_RECORDING` (Android 15+),
 `READ_BASIC_PHONE_STATE` (Android 13+).
 
+No storage permission is needed — images are picked with the system photo picker.
+
+The SDK also merges a `<queries>` list of common remote-control and app-cloning
+apps, used only to check whether one is installed. To leave one out, remove it
+in `android/app/src/main/AndroidManifest.xml` — declare the `tools` namespace on
+`<manifest>`, and add the entry to the `<queries>` element the Flutter template
+already has:
+
+```xml
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <queries>
+        <package android:name="com.oray.sunlogin" tools:node="remove" />
+    </queries>
+</manifest>
+```
+
 ## Launch the verification flow
 
 ```dart
 import 'package:flutter_width_identity_sdk_plugin/flutter_width_identity_sdk_plugin.dart';
 
 final sdk = WIDTHMobileSDK.init(sdkToken)
-    .withCredentials(domain: domain) // tenant routing domain (appId/apiKey are inside the token)
-    .withApplicant(customerId: 'C_abc123', email: 'user@example.com')
+    .withCredentials(domain: domain) // see below
+    .withApplicant(customerId: 'C_abc123')
     .withEventType(WIDTHEventType.kyc)               // optional; omit → user picks KYC/KYB in-SDK
     .withForcedDayNightMode(WIDTHDayNightMode.night) // optional; omit → follows system
     .withLanguage(WIDTHLanguage.zh)                  // optional; omit → English (never the device locale)
@@ -175,6 +207,13 @@ switch (result.status) {
 }
 ```
 
+Your server gets `sdkToken` and your domains from WIDTH with your API credentials: pass
+`sdkToken` as issued, and as `domain` the `id` of the domain to verify in (usually the
+one with code `DEFAULT`).
+
+`customerId` (your user's ID) is the only required applicant field. The next
+launch for the same customer resumes their unfinished verification.
+
 ## Launch options (optional)
 
 | Builder call | Default | Use |
@@ -184,19 +223,26 @@ switch (result.status) {
 | `withLanguage(...)` | English | `en` / `zh` (see [UI language](#ui-language-optional)) |
 | `withForcedDayNightMode(...)` | follows the system | `day` / `night` |
 | `withCustomFields({...})` | — | Values for the **Custom Fields** of the workflow's Flow Event node (below) |
-| `withEventFields({...})` | — | Values for the **Fields** declared on the event (below) |
+| `withEventFields({...})` | — | Values for the **Fields** declared on the event, and the customer's `email` / `phone` (below) |
 | `withShareToken(token)` | — | A Reusable KYC share token received from a partner (below) |
 
 Invalid input never throws: `launch()` resolves with `failed` and code
 `W-INIT-101`, the message naming the problem.
 
+Length limits: `customerId` 128 characters, `workflowId` 64 (no spaces),
+`shareToken` 256; in `withEventFields`, `email` 254 and `phone` 64.
+
 **`withCustomFields` / `withEventFields`**
 
 ```dart
 .withCustomFields({'amount': '50000', 'currency': 'USDT', 'vip': true})
-.withEventFields({'riskLevel': 'HIGH'})
+.withEventFields({'email': 'user@example.com', 'phone': '+6581234567', 'riskLevel': 'HIGH'})
 ```
 
+- The customer's email and phone, if you have them, go in `withEventFields` as
+  `email` / `phone` (strings). Both are optional. Each `customerId` is bound to
+  the first email it is launched with, and an email to one `customerId`; a
+  launch that breaks this fails with `W-INIT-411`.
 - Values: `String`, finite numbers, `bool`, `null`, and lists / maps (with
   `String` keys) of those — at most 16 levels deep and 16,384 characters as
   JSON. Send money and other exact decimals as strings.
@@ -226,9 +272,8 @@ recently under it is published with that platform ticked; otherwise the launch
 fails with `W-INIT-413`.
 
 **`withShareToken`** — if a partner shared a customer's verified profile with
-you, pass the token you received (up to 256 characters). When the workflow has a
-Reusable Identity / Reusable Width ID step, the SDK asks the customer whether to
-reuse it.
+you, pass the token you received. When the workflow has a Reusable Identity /
+Reusable Width ID step, the SDK asks the customer whether to reuse it.
 
 ## Event logging (optional)
 
@@ -267,7 +312,7 @@ Chinese only.
 | `pending` | Submission is under manual review out-of-band |
 | `incomplete` | User exited mid-flow or decision still pending; resumable with the same `customerId` |
 | `cancelled` | User explicitly discarded the verification; **not resumable** |
-| `failed` | Internal error; see `result.exception` |
+| `failed` | The verification could not start or finish; see `result.exception` and the codes below |
 
 `result.exception` (`WIDTHException`) when `failed`: `type` is one of
 `initialization`, `network`, `api`, `permission`, `workflow`, `unknown` — with
@@ -285,6 +330,8 @@ the original `code` (e.g. `W-LIV-499`) and `message` preserved.
   names it. The verification stays open, so the next launch shows the same error
   until the workflow is changed or the plugin upgraded; cancel verifications
   already stuck there on the server side.
+- `W-RISK-102` — the SDK could not connect in time. If the network is fine, the
+  `sdkToken` is usually from another environment: use your production credentials.
 
 ## Public API
 
@@ -305,6 +352,9 @@ the original `code` (e.g. `W-LIV-499`) and `message` preserved.
 Bump the `ref` tag in `pubspec.yaml` and run `flutter pub get`. Each plugin
 release pins the native SDK versions it was verified against; do not override
 the native dependencies manually.
+
+**1.0.4:** `withApplicant` no longer takes `email`. If you have it, pass it in
+`withEventFields` as `'email'` (and a phone number as `'phone'`).
 
 ## Notes
 

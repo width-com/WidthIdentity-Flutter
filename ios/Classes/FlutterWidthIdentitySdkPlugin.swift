@@ -90,9 +90,10 @@ public class FlutterWidthIdentitySdkPlugin: NSObject, FlutterPlugin {
             sdk.credentials = WIDTHCredentials(
                 domain: args["domain"] as? String ?? ""
             )
+            // Only customerId; the customer's email / phone travel in
+            // eventFields as "email" / "phone", where the SDK reads them.
             sdk.applicant = WIDTHApplicant(
-                customerId: args["customerId"] as? String ?? "",
-                email: args["email"] as? String ?? ""
+                customerId: args["customerId"] as? String ?? ""
             )
             // Optional flow pre-selection ("KYC_EVENT" / "KYB_EVENT" /
             // "CUSTOM_EVENT"); nil lets the user pick in-SDK. The SDK checks the

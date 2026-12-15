@@ -120,9 +120,10 @@ class WidthIdentitySdkPlugin :
                     domain = call.argument<String>("domain").orEmpty(),
                     sdkToken = call.argument<String>("accessToken").orEmpty(),
                 ),
+                // Only customerId; the customer's email / phone travel in
+                // eventFields as "email" / "phone", where the SDK reads them.
                 customer = CustomerConfig(
                     customerId = call.argument<String>("customerId").orEmpty(),
-                    email = call.argument<String>("email").orEmpty(),
                 ),
                 theme = ThemeConfig(
                     themeMode = when (call.argument<String>("dayNightMode")) {

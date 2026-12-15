@@ -1,3 +1,26 @@
+# 1.0.4
+
+- Bump native SDKs: iOS `1.0.17`, Android `com.width.identity:sdk-activity`
+  `1.0.18` (both production builds). A launch now needs only the customer ID,
+  so users without an email (phone-only accounts) can be verified.
+- **Breaking:** `withApplicant` takes only `customerId`. The customer's email
+  and phone are optional: pass them in `withEventFields` as `'email'` /
+  `'phone'` (strings; at most 254 and 64 characters). Each `customerId` stays
+  bound to the first email it is launched with, and an email to one
+  `customerId`; a launch that breaks this fails with `W-INIT-411`.
+
+  ```dart
+  // before
+  .withApplicant(customerId: id, email: email)
+  // after
+  .withApplicant(customerId: id)
+  .withEventFields({'email': email}) // optional
+  ```
+- README follows the native integration guides: where `sdkToken` and `domain`
+  come from, length limits, `W-RISK-102`, no photo library key or storage
+  permission needed, the app-module settings in Groovy, and how to leave an
+  app out of the SDK's `<queries>` list.
+
 # 1.0.3
 
 - Bump native SDKs: iOS `1.0.16`, Android `com.width.identity:sdk-activity`
