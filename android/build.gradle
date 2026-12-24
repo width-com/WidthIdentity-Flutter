@@ -53,5 +53,5 @@ android {
 }
 
 dependencies {
-    implementation 'com.width.identity:sdk-activity:1.0.18'
+    implementation 'com.width.identity:sdk-activity:1.0.19'
 }

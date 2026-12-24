@@ -1,6 +1,6 @@
 # WIDTH Identity Verification Flutter Plugin
 
-Version: `1.0.4` (iOS SDK `1.0.17` / Android SDK `1.0.18`)
+Version: `1.0.5` (iOS SDK `1.0.18` / Android SDK `1.0.19`)
 
 A drop-in Flutter plugin for the WIDTH identity verification flow (KYC/KYB).
 You add one dependency and call one entry point; the native SDK presents the
@@ -27,7 +27,7 @@ dependencies:
   flutter_width_identity_sdk_plugin:
     git:
       url: https://github.com/width-com/WidthIdentity-Flutter.git
-      ref: 1.0.4
+      ref: 1.0.5
 ```
 
 Then `flutter pub get`.
@@ -323,9 +323,10 @@ the original `code` (e.g. `W-LIV-499`) and `message` preserved.
 
 - `W-INIT-101` — invalid launch input; `message` says which.
 - `W-WF-104` / `W-WF-105` / `W-WF-106` — the server ended the verification (a
-  step failed, it timed out, or it was cancelled elsewhere). Look up the
-  `executionId` on the platform; the next launch starts a new verification. Not a
-  rejection of the user.
+  step failed, it timed out, or it was cancelled elsewhere). `message` ends with
+  the server's reason when it gave one (e.g. a credit quota that ran out);
+  otherwise look up the `executionId` on the platform. The next launch starts a
+  new verification. Not a rejection of the user.
 - `W-WF-201` — the workflow reached a step this SDK version can't show; `message`
   names it. The verification stays open, so the next launch shows the same error
   until the workflow is changed or the plugin upgraded; cancel verifications

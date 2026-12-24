@@ -1,3 +1,23 @@
+# 1.0.5
+
+- Bump native SDKs: iOS `1.0.18`, Android `com.width.identity:sdk-activity`
+  `1.0.19` (both production builds). No changes to the Dart API or to the
+  host-app requirements.
+- When the server ends a verification (`W-WF-104` / `W-WF-105` / `W-WF-106`),
+  `exception.message` now ends with the server's reason when it gave one, e.g. a
+  credit quota that ran out.
+- Native changes that come with the bump:
+  - Launching KYC / KYB again for a customer who is already under review or
+    approved shows that outcome and ends with `pending` / `approved`.
+  - Workflows with a Proof of Address step show a processing page while the
+    server waits for the results.
+  - Business verification: when related parties complete liveness
+    asynchronously, the user can submit once every individual has been emailed.
+  - Error pages are grouped by who can fix the problem and no longer show the
+    server's own wording.
+  - Leading / trailing whitespace in the `email` / `phone` event fields is
+    removed before they are sent.
+
 # 1.0.4
 
 - Bump native SDKs: iOS `1.0.17`, Android `com.width.identity:sdk-activity`

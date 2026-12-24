@@ -442,10 +442,11 @@ class WIDTHMobileSDKBuilder {
   /// `{'email': 'user@example.com', 'riskLevel': 'HIGH'}`.
   ///
   /// - The customer's email and phone, if you have them, go here as `'email'` /
-  ///   `'phone'` (strings, both optional; at most 254 and 64 characters). The
-  ///   SDK also registers the customer with the email: each `customerId` is
-  ///   bound to the first email it is launched with, and an email to one
-  ///   `customerId`; a launch that breaks this fails with `W-INIT-411`.
+  ///   `'phone'` (strings, both optional; at most 254 and 64 characters;
+  ///   leading / trailing whitespace is removed). The SDK also registers the
+  ///   customer with the email: each `customerId` is bound to the first email
+  ///   it is launched with, and an email to one `customerId`; a launch that
+  ///   breaks this fails with `W-INIT-411`.
   /// - Keys: the event field's name; a dotted name such as `applicant.type` is a
   ///   nested map (`{'applicant': {'type': 'VIP'}}`). Keys cannot be blank or
   ///   contain `.`. Don't use `requestNo`, `schedulerTaskId`,
