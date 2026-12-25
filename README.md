@@ -1,6 +1,9 @@
 # WIDTH Identity Verification Flutter Plugin
 
-Version: `1.0.5` (iOS SDK `1.0.18` / Android SDK `1.0.19`)
+Version: `1.0.5-platform` (iOS SDK `1.0.18-platform` / Android SDK `1.0.19-platform`)
+
+**Staging build.** It only talks to the WIDTH Staging environment: use it with
+your Staging credentials and never ship it.
 
 A drop-in Flutter plugin for the WIDTH identity verification flow (KYC/KYB).
 You add one dependency and call one entry point; the native SDK presents the
@@ -131,6 +134,34 @@ dependencyResolutionManagement {
         }
     }
 }
+```
+
+### Staging environment
+
+Each release also has a build for the WIDTH Staging environment, published as
+`1.0.5-platform`. It only talks to Staging: use it with your Staging credentials
+and never ship it.
+
+An app holds one version of the plugin, so use the Staging build while you test
+and switch back to the Production line before you ship:
+
+```yaml
+dependencies:
+  flutter_width_identity_sdk_plugin:
+    git:
+      url: https://github.com/width-com/WidthIdentity-Flutter.git
+      ref: 1.0.5-platform
+```
+
+Then `flutter pub get`, and on iOS `cd ios && pod update WidthIdentity` — the
+`Podfile.lock` still holds the other build. Do the same when you switch back.
+
+The Staging build registers its own Maven repository. If your project enforces
+`RepositoriesMode.FAIL_ON_PROJECT_REPOS`, add it in `android/settings.gradle.kts`
+next to the repositories above:
+
+```kotlin
+maven { url = uri("https://maven.width.com/repository/sdk-platform/") }
 ```
 
 ## Permissions
@@ -332,7 +363,8 @@ the original `code` (e.g. `W-LIV-499`) and `message` preserved.
   until the workflow is changed or the plugin upgraded; cancel verifications
   already stuck there on the server side.
 - `W-RISK-102` — the SDK could not connect in time. If the network is fine, the
-  `sdkToken` is usually from another environment: use your production credentials.
+  `sdkToken` is usually from another environment: Production credentials go with
+  the regular build, Staging credentials with the `-platform` build.
 
 ## Public API
 
@@ -350,9 +382,10 @@ the original `code` (e.g. `W-LIV-499`) and `message` preserved.
 
 ## Upgrading
 
-Bump the `ref` tag in `pubspec.yaml` and run `flutter pub get`. Each plugin
-release pins the native SDK versions it was verified against; do not override
-the native dependencies manually.
+Bump the `ref` tag in `pubspec.yaml`, run `flutter pub get`, and on iOS
+`cd ios && pod update WidthIdentity`. Each plugin release pins the native SDK
+versions it was verified against; do not override the native dependencies
+manually.
 
 **1.0.4:** `withApplicant` no longer takes `email`. If you have it, pass it in
 `withEventFields` as `'email'` (and a phone number as `'phone'`).

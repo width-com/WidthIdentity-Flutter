@@ -17,6 +17,10 @@
     server's own wording.
   - Leading / trailing whitespace in the `email` / `phone` event fields is
     removed before they are sent.
+- Added 2026-12-25: a Staging build of this release, `1.0.5-platform` (iOS
+  `1.0.18-platform`, Android `1.0.19-platform`). It only talks to the WIDTH
+  Staging environment: use it with your Staging credentials and never ship it.
+  See "Staging environment" in the README.
 
 # 1.0.4
 

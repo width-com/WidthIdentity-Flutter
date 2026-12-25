@@ -14,7 +14,17 @@ rootProject.allprojects {
         // never probe these hosts (and vice versa) — large resolution speedup.
         maven {
             url 'https://maven.width.com/repository/sdk-releases/'
-            content { includeGroupByRegex 'com\\.width.*' }
+            content {
+                includeGroupByRegex 'com\\.width.*'
+                excludeVersionByRegex 'com\\.width\\.identity', '.*', '.*-platform'
+            }
+        }
+        // Staging builds (`<version>-platform`) live in their own
+        // repository. The version filter keeps it out of every other lookup:
+        // the production plugin never contacts it.
+        maven {
+            url 'https://maven.width.com/repository/sdk-platform/'
+            content { includeVersionByRegex 'com\\.width\\.identity', '.*', '.*-platform' }
         }
         maven {
             url 'https://cdn.veriff.me/android/'
@@ -53,5 +63,5 @@ android {
 }
 
 dependencies {
-    implementation 'com.width.identity:sdk-activity:1.0.19'
+    implementation 'com.width.identity:sdk-activity:1.0.19-platform'
 }
